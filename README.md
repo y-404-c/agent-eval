@@ -170,6 +170,21 @@ ae --dataset data/quixbugs.v1.jsonl report \
 
 **历史快照（非最终结论）**：`reports/quixbugs-final_*` 是 `qwen-plus` 时代的结果（mini-swe 87.5%、5 条失败归因、3 个聚类、2 个 bad case、5 条抽检一致率 100%）。它仍有方法演示价值——展示了框架的失败归因与抽检能力，但**因为双方模型不同，不能用来论证"我的 Agent 比基线强"**。引用时必须说明是哪一版。
 
+## 4.1 SWE-bench 官方 harness 判定（真实失败样本）
+
+QuixBugs 双方 pass@1 均触及 100%，失败归因框架没有失败样本可跑。因此另取 SWE-bench-Lite 两题，用**官方 harness verdict** 作为客观判据（不是本框架自己跑 pytest，也不是 Agent 自报）：
+
+| 题目 | 轨迹 | patch | 官方判定 |
+|---|---|---|---|
+| `django__django-14534` | `data/swebench/traces/django-14534.traj.json` | `data/swebench/preds/agent_14534_clean.json` | `resolved=true`，2 个 FAIL_TO_PASS 全过、PASS_TO_PASS 零回归 |
+| `pytest-dev__pytest-6116` | `data/swebench/traces/pytest-6116.traj.json` | `data/swebench/preds/agent_6116_v2.json` | `resolved=false`，patch 成功 apply、既有测试零回归，仅差 2 个 FAIL_TO_PASS |
+
+判定原文在 `data/swebench/verdicts/official.json`（逐条列出 `fail_to_pass` / `pass_to_pass` 的 success/failure 与 `resolved`），数据集快照在 `data/swebench/dataset.jsonl`。接入脚本 `scripts/ingest_swebench.py` 把轨迹、patch、verdict 三者对齐后落库，生成 `reports/swebench-harness-v1/report.md`。对应实现是 `src/agent_eval/evaluation/harness_grader.py` 的 `HarnessVerdictGrader`——它读官方判定，不做本地 pytest 复测，避免用错误环境伪造结论。
+
+**真实失败归因的具体案例**：`pytest-6116` 的 94 步失败轨迹，规则归因初判为 `regression`（置信度 0.95），人工逐条核对断言报错与工具调用后改判为"未完成修复"，分歧以 `AuditRecord` 留痕。`reports/swebench-harness-v1/report.md` 中的抽检一致率 0.00%（1 条样本）是真实值，未抽检时不填数字。
+
+**口径限制**：两题是有选择的代表性案例（一成一败），不是随机抽样；`reports/swebench-harness-v1/report.md` 的横向指标表只有 mini-swe-agent 一组，因此报告自身不给出横向差异结论，也不代表 SWE-bench Lite 整体通过率。引用时须带这个说明。
+
 ## 5. 归因规则与人工抽检
 
 规则优先级如下，高优先级命中后停止：
